@@ -1,11 +1,10 @@
-const Anthropic = require("@anthropic-ai/sdk");
-
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
     return { statusCode: 405, body: "Method Not Allowed" };
   }
 
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  const baseUrl = process.env.ANTHROPIC_BASE_URL || "https://api.anthropic.com";
+  const apiKey = process.env.ANTHROPIC_API_KEY;
 
   const prompt = `You are a comfort seating scout for San Diego, CA. Find and rank the most comfortable places to sit at restaurants, bars, and cafes in San Diego.
 
@@ -23,12 +22,26 @@ Return ONLY a valid JSON array (no markdown, no code fences, no explanation) wit
 Mix 3 bars, 3 restaurants, and 3 cafes. Mix neighborhoods. Be specific and accurate about real San Diego places.`;
 
   try {
-    const message = await client.messages.create({
-      model: "claude-opus-4-6",
-      max_tokens: 1500,
-      tools: [{ type: "web_search_20250305", name: "web_search" }],
-      messages: [{ role: "user", content: prompt }],
+    const response = await fetch(`${baseUrl}/v1/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: "claude-opus-4-6",
+        max_tokens: 1500,
+        messages: [{ role: "user", content: prompt }],
+      }),
     });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      return { statusCode: response.status, body: JSON.stringify({ error: errorText }) };
+    }
+
+    const message = await response.json();
 
     const raw = message.content
       .filter((b) => b.type === "text")
